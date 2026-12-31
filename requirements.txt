@@ -1,0 +1,8 @@
+flask
+gunicorn
+line-bot-sdk
+deep-translator
+python-dotenv
+gTTS
+mutagen
+imageio-ffmpeg
