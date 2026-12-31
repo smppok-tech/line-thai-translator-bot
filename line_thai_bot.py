@@ -30,7 +30,7 @@ import subprocess
 import uuid
 
 import imageio_ffmpeg
-from deep_translator import MyMemoryTranslator
+from deep_translator import GoogleTranslator, MyMemoryTranslator
 from dotenv import load_dotenv
 from flask import Flask, abort, request, send_from_directory
 from gtts import gTTS
@@ -79,12 +79,20 @@ MAX_TRANSLATE_LENGTH = 500
 
 
 def translate(text: str):
-    """回傳 (翻譯文, 翻譯文的語言代碼) ,語言代碼給 TTS 用。"""
-    if THAI_RE.search(text):
-        translated = MyMemoryTranslator(source="th-TH", target="zh-TW").translate(text)
-        return translated, "zh-TW"
-    translated = MyMemoryTranslator(source="zh-TW", target="th-TH").translate(text)
-    return translated, "th"
+    """回傳 (翻譯文, 翻譯文的語言代碼) ,語言代碼給 TTS 用。
+    MyMemory 免費額度常被共用 IP(如雲端主機)塞滿,失敗時自動改用 Google 翻譯當備援。
+    """
+    target_lang = "zh-TW" if THAI_RE.search(text) else "th"
+    source_lang = "th-TH" if target_lang == "zh-TW" else "zh-TW"
+    mymemory_target = "zh-TW" if target_lang == "zh-TW" else "th-TH"
+
+    try:
+        translated = MyMemoryTranslator(source=source_lang, target=mymemory_target).translate(text)
+    except Exception as e:
+        print("MyMemory error, falling back to Google:", e)
+        translated = GoogleTranslator(source="auto", target=target_lang).translate(text)
+
+    return translated, target_lang
 
 
 def text_to_speech(text: str, lang: str):
