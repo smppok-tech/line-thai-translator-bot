@@ -27,6 +27,7 @@ LINE 中泰翻譯機器人
 import os
 import re
 import subprocess
+import time
 import uuid
 
 import imageio_ffmpeg
@@ -80,19 +81,31 @@ MAX_TRANSLATE_LENGTH = 500
 
 def translate(text: str):
     """回傳 (翻譯文, 翻譯文的語言代碼) ,語言代碼給 TTS 用。
-    MyMemory 免費額度常被共用 IP(如雲端主機)塞滿,失敗時自動改用 Google 翻譯當備援。
+    免費翻譯引擎在雲端主機的共用 IP 上常被限流,所以在 MyMemory / Google 之間
+    輪流重試幾次(中間留點間隔),盡量避開短暫的限流,而不是失敗一次就放棄。
     """
     target_lang = "zh-TW" if THAI_RE.search(text) else "th"
     source_lang = "th-TH" if target_lang == "zh-TW" else "zh-TW"
     mymemory_target = "zh-TW" if target_lang == "zh-TW" else "th-TH"
 
-    try:
-        translated = MyMemoryTranslator(source=source_lang, target=mymemory_target).translate(text)
-    except Exception as e:
-        print("MyMemory error, falling back to Google:", e)
-        translated = GoogleTranslator(source="auto", target=target_lang).translate(text)
+    attempts = [
+        lambda: MyMemoryTranslator(source=source_lang, target=mymemory_target).translate(text),
+        lambda: GoogleTranslator(source="auto", target=target_lang).translate(text),
+        lambda: MyMemoryTranslator(source=source_lang, target=mymemory_target).translate(text),
+        lambda: GoogleTranslator(source="auto", target=target_lang).translate(text),
+    ]
 
-    return translated, target_lang
+    last_error = None
+    for i, attempt in enumerate(attempts):
+        try:
+            return attempt(), target_lang
+        except Exception as e:
+            last_error = e
+            print(f"Translate attempt {i + 1}/{len(attempts)} failed:", e)
+            if i < len(attempts) - 1:
+                time.sleep(1.5)
+
+    raise last_error
 
 
 def text_to_speech(text: str, lang: str):
